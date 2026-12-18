@@ -1,0 +1,7 @@
+{
+    "name": "RestSync.Network",
+    "references": [
+        "RestSync.Contracts",
+        "UniTask"
+    ]
+}

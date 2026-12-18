@@ -1,0 +1,9 @@
+{
+    "name": "RestSync.Application",
+    "references": [
+        "RestSync.Contracts",
+        "RestSync.Network",
+        "UniTask"
+    ],
+    "noEngineReferences": true
+}

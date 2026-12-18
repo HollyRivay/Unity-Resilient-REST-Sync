@@ -1,0 +1,5 @@
+﻿### 1. Логин (должен вернуть 200 OK и токены)
+POST http://localhost:5000/auth/login
+
+### 2. Проверка без токена (должен вернуть 401 Unauthorized)
+GET http://localhost:5000/player/state

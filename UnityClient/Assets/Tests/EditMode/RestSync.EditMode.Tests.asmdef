@@ -1,0 +1,16 @@
+{
+    "name": "RestSync.EditMode.Tests",
+    "references": [
+        "RestSync.Contracts",
+        "RestSync.Network",
+        "RestSync.Application",
+        "UniTask",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false,
+    "overrideReferences": true,
+    "precompiledReferences": ["nunit.framework.dll"],
+    "defineConstraints": ["UNITY_INCLUDE_TESTS"]
+}
