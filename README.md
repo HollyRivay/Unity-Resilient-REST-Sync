@@ -1,57 +1,63 @@
+**English** | [Русский](README.ru.md)
+
 # Resilient REST Sync for Unity
 
-A Unity shop with **optimistic UI updates**. Players can buy several items in quick succession and see their gold and inventory change immediately. If a purchase fails after all retries, the client rolls back just that purchase and continues with the queue.
+This Unity shop uses **optimistic updates**. Your gold and inventory change as soon as you click **Buy**. The client sends purchases one at a time. If one fails after all retries, only that purchase rolls back.
 
-The client uses **UnityWebRequest** and **UniTask**. A local **ASP.NET Core** server simulates slow responses, HTTP 500 errors, and short-lived access tokens.
+Built with **C#**, **UnityWebRequest**, **UniTask**, and a local **ASP.NET Core** mock server.
 
-![Unity shop demo showing three sword purchases, retries in the Console, and a rollback from 700 to 800 gold](docs/shop-demo.gif)
+![Three sword purchases and a rollback after an HTTP 500 error](docs/shop-demo.gif)
 
-**Watch the balance at the end.** Three clicks take it from 1,000 to 700 gold. When one purchase fails, the balance returns to 800. The two swords still on screen represent one confirmed purchase and one pending request.
+In the demo, three clicks take the balance from 1,000 to 700 gold. One purchase fails, bringing the balance back to 800. One sword is confirmed and one is still pending.
 
 ## Quick start
 
-Install Unity **6000.7.0f1** and the **.NET 11 SDK**. Make sure **Git** is on your PATH so Unity can fetch UniTask.
+You'll need Unity **6000.7.0f1**, the **.NET 11 SDK**, and **Git** on your PATH so Unity can download UniTask.
 
-1. Clone the repository and open a terminal in its root folder. Start the mock server and leave the terminal open.
+### 1. Start the server
 
-   ```sh
-   dotnet run --project MockServer/GameServerMock/GameServerMock.csproj --no-launch-profile
-   ```
+In **JetBrains Rider**, open [MockServer/GameServerMock.slnx](MockServer/GameServerMock.slnx), select **GameServerMock**, and click **Run**.
 
-2. Open [localhost:5000](http://localhost:5000/) in a browser. You should see **Server OK** and the current player state.
-3. In Unity Hub, open the `UnityClient` folder. Wait for the packages to finish importing, then open [SampleScene](UnityClient/Assets/Scenes/SampleScene.unity) under `Assets/Scenes`.
-4. Press **Play**. The client logs in automatically. When **Player state loaded** appears, click **Buy for 100 gold**.
+Alternatively, run this command from the repository root.
 
-> **Seeing HTTP 500 in the Console?** The server deliberately delays player and shop requests by 0.5–1.5 seconds. Each attempt has a 50% chance of failure. If the initial load fails, click **Retry**.
+```sh
+dotnet run --project MockServer/GameServerMock/GameServerMock.csproj --no-launch-profile
+```
+
+Leave the server running. Open [localhost:5000](http://localhost:5000/) to see **Server OK** and the player's balance. Use port `5000` even if Rider opens a different address.
+
+### 2. Open the shop
+
+1. Open the `UnityClient` folder in Unity Hub and wait for the packages to load.
+2. Open [Assets/Scenes/SampleScene.unity](UnityClient/Assets/Scenes/SampleScene.unity) and press **Play**.
+3. The client logs in automatically. Wait for **Player state loaded**, then click **Buy for 100 gold**.
+
+> **HTTP 500 errors are intentional.** The server delays player and shop requests by 0.5–1.5 seconds. Each attempt has a 50% chance of failure. If the initial load fails, click **Retry**.
 
 ## Try it
 
-| Action | What to watch |
+- **Click Buy three times quickly.** Watch **Pending** count down and **Revision** increase as the server confirms purchases. Refresh the browser page to compare balances.
+- **Wait 20 seconds after login, then buy again.** After HTTP 401, the client refreshes the expired token and retries the request. Look for `Access token refreshed` in the Unity Console.
+- **Spend all your gold.** The **Buy** button becomes unavailable before the server replies. If a purchase rolls back, you can spend the gold again.
+
+**Reset the shop.** The server stores one player in memory. Exit Play mode, restart the server or send `POST /debug/reset`, then press **Play** again.
+
+**Change the settings.** To disable simulated errors, set `Error500Chance = 0` in [Program.cs](MockServer/GameServerMock/Program.cs) and restart the server. In Unity, select **AppBootstrapper** to edit the server URL, timeout (5 seconds), and retry limit (3) in the Inspector.
+
+## How it works
+
+The shop shows the last confirmed server state plus pending purchases. Each purchase gets a unique `Idempotency-Key`. Retries use the same key so the server can return a cached result without charging twice.
+
+| Component | Role |
 | --- | --- |
-| Click **Buy** three times quickly. | **Pending** counts purchases awaiting confirmation. **Revision** advances as the server confirms them. Refresh the browser page to compare the server balance with the shop. |
-| Wait 20 seconds after login, then buy again. | Once the server rejects the expired token with HTTP 401, the client refreshes it and resends the request. Look for `Access token refreshed` in the Console. |
-| Spend all available gold. | The button becomes unavailable immediately, even while purchases are pending. A rollback makes the refunded gold available again. |
-
-**Start over.** Stop Play mode, restart the server with the command above, and press **Play** again. The server keeps a single player in memory. Sending `POST /debug/reset` between runs also resets the player and clears cached purchases.
-
-**Adjust the simulation.** Set `Error500Chance` to `0` in [Program.cs](MockServer/GameServerMock/Program.cs) and restart the server to try the shop without simulated errors. On the Unity side, select **AppBootstrapper** in the Hierarchy to change the base URL, timeout (5 seconds), or retry limit (3 retries).
-
-## How synchronization works
-
-The shop calculates the visible balance and inventory from the **last confirmed server snapshot plus all pending purchases**. When the server confirms a purchase, the client removes it from the queue before applying the snapshot. That way, each sword appears exactly once.
-
-| Component | Responsibility |
-| --- | --- |
-| [PlayerStateModel](UnityClient/Assets/Scripts/Application/PlayerStateModel.cs) | Stores the snapshot and queue. Ignores duplicate or older revisions. If a revision skips ahead, it accepts the new snapshot and clears pending purchases. |
-| [ShopService](UnityClient/Assets/Scripts/Application/ShopService.cs) | Loads the player, assigns each purchase a unique `Idempotency-Key`, and sends purchases one at a time in click order. |
-| [ApiClient](UnityClient/Assets/Scripts/Network/Client/ApiClient.cs) | Reuses the same key on retries, refreshes expired tokens, and retries timeouts and 5xx responses with exponential backoff and jitter. |
-| [AppBootstrapper](UnityClient/Assets/Scripts/Bootstrap/AppBootstrapper.cs) | Creates the client, model, and service in `Awake` and connects them to the view. |
-| [ShopView](UnityClient/Assets/Scripts/UI/ShopView.cs) | Forwards button clicks to the service and displays balance, inventory, pending purchases, and status messages. |
-
-The mock server caches successful purchase responses by key. If the same request arrives again, the server can return the cached snapshot without charging the player twice.
+| [PlayerStateModel](UnityClient/Assets/Scripts/Application/PlayerStateModel.cs) | Recalculates gold and inventory. Ignores old or duplicate revisions. If a revision skips ahead, it adopts the server state and clears the queue. |
+| [ShopService](UnityClient/Assets/Scripts/Application/ShopService.cs) | Logs in, loads player data, and processes purchases in click order. |
+| [ApiClient](UnityClient/Assets/Scripts/Network/Client/ApiClient.cs) | Refreshes tokens and retries requests after timeouts or HTTP 5xx errors. By default, it waits 1, 2, then 4 seconds between attempts, plus up to 300 ms of jitter. |
+| [AppBootstrapper](UnityClient/Assets/Scripts/Bootstrap/AppBootstrapper.cs) | Connects the API client, model, service, and view when the scene starts. |
+| [ShopView](UnityClient/Assets/Scripts/UI/ShopView.cs) | Handles clicks and displays the current state. |
 
 ## Tests
 
-In Unity, open **Window → General → Test Runner → EditMode** and click **Run All**. The [six NUnit tests](UnityClient/Assets/Tests/EditMode/ShopServiceTests.cs) use a [fake API client](UnityClient/Assets/Tests/EditMode/FakeApiClient.cs), so the server can stay offline.
+In Unity, open **Window → General → Test Runner → EditMode** and click **Run All**. The [six NUnit tests](UnityClient/Assets/Tests/EditMode/ShopServiceTests.cs) use [FakeApiClient](UnityClient/Assets/Tests/EditMode/FakeApiClient.cs) and run without the server.
 
 They cover purchase confirmation, rollback after HTTP 500, stale revisions, revision gaps, three rapid purchases with distinct keys, and overspending while a purchase is pending.
