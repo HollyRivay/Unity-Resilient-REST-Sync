@@ -4,17 +4,17 @@ var builder = WebApplication.CreateBuilder(args);
 var app = builder.Build();
 
 // ==========================================
-// РУБИЛЬНИКИ ХАОСА (меняй для тестов)
+// CHAOS SETTINGS (adjust for testing)
 // ==========================================
 var chaos = new ChaosConfig
 {
-    MinDelayMs = 500,      // Минимальная задержка (мс)
-    MaxDelayMs = 1500,     // Максимальная задержка (мс)
-    Error500Chance = 0.50  // шанс получить 500 Internal Server Error
+    MinDelayMs = 500,      // Minimum delay in milliseconds
+    MaxDelayMs = 1500,     // Maximum delay in milliseconds
+    Error500Chance = 0.50  // Probability of returning HTTP 500 (Internal Server Error)
 };
 
 // ==========================================
-// СОСТОЯНИЕ СЕРВЕРА (в памяти)
+// IN-MEMORY SERVER STATE
 // ==========================================
 var stateLock = new object();
 var playerState = new PlayerState { Gold = 1000, Inventory = new List<string>(), Revision = 1 };
@@ -26,20 +26,20 @@ var shopCatalog = new Dictionary<string, int>
     ["shield"] = 150
 };
 
-// Хранилище токенов и ключей идемпотентности
+// Authentication tokens and purchase results cached by idempotency key
 string? currentAccessToken = null;
 DateTime accessTokenExpiresAt = DateTime.MinValue;
 string? currentRefreshToken = null;
 var processedIdempotencyKeys = new ConcurrentDictionary<string, PlayerState>();
 
 // ==========================================
-// MIDDLEWARE ХАОСА (задержки и 500-е ошибки)
+// CHAOS MIDDLEWARE (simulated delays and HTTP 500 errors)
 // ==========================================
 app.Use(async (context, next) =>
 {
     var path = context.Request.Path.Value ?? "";
     
-    // Хаос применяем только к игровым эндпоинтам, чтобы не ломать отладку
+    // Simulate delays and errors only on gameplay endpoints so debugging tools stay available.
     if (path.StartsWith("/player") || path.StartsWith("/shop"))
     {
         if (chaos.MaxDelayMs > 0)
@@ -60,7 +60,7 @@ app.Use(async (context, next) =>
     await next();
 });
 
-// Вспомогательная проверка авторизации
+// Check that the bearer token matches the current access token and has not expired.
 bool IsAuthorized(HttpContext ctx)
 {
     var authHeader = ctx.Request.Headers.Authorization.ToString();
@@ -72,10 +72,10 @@ bool IsAuthorized(HttpContext ctx)
 }
 
 // ==========================================
-// ЭНДПОИНТЫ
+// API ENDPOINTS
 // ==========================================
 
-// 1. Логин (токен живет всего 20 секунд — специально для тестов рефреша)
+// 1. Log in. The access token expires after 20 seconds to make token refresh easy to test.
 app.MapPost("/auth/login", () =>
 {
     currentAccessToken = $"acc_{Guid.NewGuid():N}";
@@ -86,7 +86,7 @@ app.MapPost("/auth/login", () =>
     return Results.Ok(new AuthResponse(currentAccessToken, currentRefreshToken, 20));
 });
 
-// 2. Обновление токена
+// 2. Refresh the access token
 app.MapPost("/auth/refresh", (RefreshRequest req) =>
 {
     if (string.IsNullOrEmpty(req.RefreshToken) || req.RefreshToken != currentRefreshToken)
@@ -103,7 +103,7 @@ app.MapPost("/auth/refresh", (RefreshRequest req) =>
     return Results.Ok(new AuthResponse(currentAccessToken, currentRefreshToken, 20));
 });
 
-// 3. Получить текущий стейт игрока
+// 3. Get the current player state
 app.MapGet("/player/state", (HttpContext ctx) =>
 {
     if (!IsAuthorized(ctx)) return Results.Unauthorized();
@@ -114,7 +114,7 @@ app.MapGet("/player/state", (HttpContext ctx) =>
     }
 });
 
-// 4. Покупка предмета (с поддержкой Idempotency-Key)
+// 4. Buy an item with optional support for the Idempotency-Key header
 app.MapPost("/shop/buy", (HttpContext ctx, BuyRequest req) =>
 {
     if (!IsAuthorized(ctx)) return Results.Unauthorized();
@@ -148,7 +148,7 @@ app.MapPost("/shop/buy", (HttpContext ctx, BuyRequest req) =>
     }
 });
 
-// 5. Сброс состояния без перезапуска сервера (удобно для тестов)
+// 5. Reset the player state and clear cached purchases between tests without restarting the server.
 app.MapPost("/debug/reset", () =>
 {
     lock (stateLock)
@@ -160,7 +160,7 @@ app.MapPost("/debug/reset", () =>
     return Results.Ok(playerState);
 });
 
-// Статус-страница для браузера
+// Display the server status page in a browser.
 app.MapGet("/", () =>
 {
     lock (stateLock)
@@ -188,7 +188,7 @@ app.MapGet("/", () =>
 app.Run("http://localhost:5000");
 
 // ==========================================
-// МОДЕЛИ
+// DATA MODELS
 // ==========================================
 record AuthResponse(string AccessToken, string RefreshToken, int ExpiresInSeconds);
 record RefreshRequest(string RefreshToken);
