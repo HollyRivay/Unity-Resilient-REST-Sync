@@ -61,3 +61,9 @@ The shop shows the last confirmed server state plus pending purchases. Each purc
 In Unity, open **Window → General → Test Runner → EditMode** and click **Run All**. The [six NUnit tests](UnityClient/Assets/Tests/EditMode/ShopServiceTests.cs) use [FakeApiClient](UnityClient/Assets/Tests/EditMode/FakeApiClient.cs) and run without the server.
 
 They cover purchase confirmation, rollback after HTTP 500, stale revisions, revision gaps, three rapid purchases with distinct keys, and overspending while a purchase is pending.
+
+## Development notes
+
+I wrote the first version of the Unity client myself. I then used AI to help refactor the code, write unit tests, and improve the UI.
+
+I used AI to generate all the code for the ASP.NET Core mock server. It simulates network delays and HTTP 500 errors so I can test how the client retries requests and rolls back failed purchases.
